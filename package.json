@@ -1,6 +1,6 @@
 {
   "name": "orcamq",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A local merge queue for the coding agents in Orca: lands their branches one at a time, and lets an agent resolve the conflicts",
   "keywords": ["orca", "merge-queue", "git", "worktree", "agents", "cli"],
   "homepage": "https://github.com/leonsilicon/orcamq#readme",
