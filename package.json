@@ -1,0 +1,46 @@
+{
+  "name": "orcamq",
+  "version": "0.1.0",
+  "description": "A local merge queue for the coding agents in Orca: lands their branches one at a time, and lets an agent resolve the conflicts",
+  "keywords": ["orca", "merge-queue", "git", "worktree", "agents", "cli"],
+  "homepage": "https://github.com/leonsilicon/orcamq#readme",
+  "bugs": "https://github.com/leonsilicon/orcamq/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leonsilicon/orcamq.git"
+  },
+  "license": "MIT",
+  "author": "Leon Si",
+  "type": "module",
+  "bin": {
+    "orcamq": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "bun run build && bun test",
+    "prepublishOnly": "bun run typecheck && bun run test"
+  },
+  "dependencies": {
+    "exponential-backoff": "^3.1.3",
+    "orcatab": "^0.1.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/node": "22",
+    "tsdown": "^0.23.13",
+    "typescript": "^7.1.2"
+  }
+}
