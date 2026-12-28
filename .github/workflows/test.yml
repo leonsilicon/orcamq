@@ -30,4 +30,4 @@ jobs:
           gh release download v0.3.0 --repo rokartur/git-airfield --pattern "*$target*" --output "$RUNNER_TEMP/airfield.tar.gz"
           tar -xzf "$RUNNER_TEMP/airfield.tar.gz" -C "$RUNNER_TEMP/airfield"
           dirname "$(find "$RUNNER_TEMP/airfield" -type f -name git-airfield)" >> "$GITHUB_PATH"
-      - run: bun run test
+      - run: bun run build && bun test --rerun-each 25 -t 'at the same moment'
