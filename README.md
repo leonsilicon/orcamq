@@ -51,6 +51,7 @@ Leave the worktree alone until then.
   which follows when you pull. Direct pushes, from people, bots or CI, still work: the queue lands on top of them.
 - `orcamq land` rebases the worktree onto the remote's branch, queues it, and returns once it is on the remote. On a conflict it stops and leaves the
   branch as it was: the session that made the change resolves it and lands it again. There is no conflict agent, and no `--request`.
+- When somebody pushes at the same moment as the queue, the queue goes on by itself, on top of that push.
 - When the remote can't be reached, the queue pauses and the branch stays queued. The next landing resumes it. A pause by a person lasts.
 - A broken `.runway.toml` on the main branch stops every landing, also of its repair. Push the repair yourself, then delete `.git/orcamq/queue`: the
   next landing makes it again.

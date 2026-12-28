@@ -13,6 +13,9 @@ const attempts = 3;
 const fetchAttempts = 6;
 /** How git-airfield says that it stopped by itself, most often because the remote could not be reached. */
 const stoppedByItself = "drain stopped:";
+/** How Git says that somebody else pushed while the queue did. The branch is still queued then, and the queue only has to go on. */
+const overtaken = /cannot lock ref|incorrect old value|\[rejected\]|fetch first|non-fast-forward/;
+const overtakenAttempts = 10;
 
 const verdictSchema = z.object({
   state: z.string(),
@@ -98,7 +101,19 @@ async function resumeAfterError(airfield: string, clone: string): Promise<void> 
   if (paused?.startsWith(stoppedByItself)) await runOrThrow(clone, airfield, ["resume"]);
 }
 
+/** What happened to `id`, also when others push at the same moment as the queue, which then stops. */
 async function verdictOn(airfield: string, clone: string, id: string): Promise<Verdict> {
+  for (let attempt = 1; ; attempt += 1) {
+    const verdict = await askVerdict(airfield, clone, id);
+    const { state, reason = "" } = verdict;
+    const isOvertaken = state === "paused" && reason.startsWith(stoppedByItself) && overtaken.test(reason);
+    if (!isOvertaken || attempt === overtakenAttempts) return verdict;
+    await sleep(attempt * 100);
+    await resumeAfterError(airfield, clone);
+  }
+}
+
+async function askVerdict(airfield: string, clone: string, id: string): Promise<Verdict> {
   const { out, err, timedOut } = await run(clone, airfield, ["wait", id], landingTimeoutMs);
   if (timedOut) throw new Error(`${id} is still queued after ${landingTimeoutMs / 60_000} minutes. Look at the queue. Landing it again is safe.`);
   if (out === "") throw new Error(`git-airfield couldn't say what happened to ${id}: ${err}`);
