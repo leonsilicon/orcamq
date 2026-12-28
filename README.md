@@ -94,6 +94,9 @@ bun run test
 
 One test lands two conflicting branches with git-airfield itself, and is skipped where that isn't installed.
 
+To release, change the version in `package.json`, commit it, and push a tag of that version, such as `v0.1.1`. GitHub Actions publishes it to
+npm by trusted publishing.
+
 ## License
 
 [MIT](LICENSE)

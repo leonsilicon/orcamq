@@ -1,0 +1,23 @@
+# Publishes a version tag (v1.2.3) to npm. npm trusts this file of this repository (`npm trust`), so there is no token.
+name: publish
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: The tag is the version in package.json
+        run: test "$GITHUB_REF_NAME" = "v$(node --print 'require("./package.json").version')"
+      # `prepublishOnly` type checks, builds and tests first.
+      - run: npm publish
