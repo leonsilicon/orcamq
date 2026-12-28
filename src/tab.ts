@@ -10,8 +10,20 @@ import { findAirfield, mainCheckout } from "./repository.ts";
 import { describeQueue, queueStatusSchema } from "./status.ts";
 
 const pollMs = 5000;
-/** Orca shows how long ago a row was reported. A quiet queue repeats its status, so that it doesn't look dead. */
-const repeatMs = 5 * 60 * 1000;
+/** Orca says "No update in 30m" about a row that has been working or blocked for that long without a new report. */
+const repeatMs = 10 * 60 * 1000;
+
+/**
+ * Drops the row that this terminal has in Orca's sidebar. Orca keeps the row of the first program that reported, such as a shell
+ * that reports each command it runs, and ignores every other program's reports until then.
+ */
+function releaseRow(): void {
+  try {
+    writeFileSync("/dev/tty", "\u001b]7501;state=clear\u001b\\");
+  } catch {
+    // Without a terminal there is no row.
+  }
+}
 
 /** Runs `git airfield top` in this terminal, and reports the queue to the tab's row in Orca's sidebar while it is open. */
 export async function runTop(cwd: string): Promise<number> {
@@ -26,6 +38,7 @@ export async function runTop(cwd: string): Promise<number> {
         done();
       });
   });
+  releaseRow();
   let last = "";
   let reportedAt = 0;
   while (code === undefined) {
@@ -35,7 +48,9 @@ export async function runTop(cwd: string): Promise<number> {
       const { state, message } = describeQueue(queueStatusSchema.parse(JSON.parse(answer.stdout)));
       const row = `${state} ${message}`;
       if (row !== last || Date.now() - reportedAt >= repeatMs) {
-        reportStatus(state, message);
+        // Orca ignores a report that is the same as the last one.
+        const since = new Date().toLocaleTimeString("en-GB", { timeStyle: "short" });
+        reportStatus(state, row === last ? `${message} (still at ${since})` : message);
         last = row;
         reportedAt = Date.now();
       }
