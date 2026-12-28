@@ -51,8 +51,9 @@ export const isCheckedOut = (branch: string, cwd: string): boolean =>
 
 const airfieldTool = "github:rokartur/git-airfield";
 
-/** The path of git-airfield: on PATH, or where mise installed it. */
+/** The path of git-airfield: ORCAMQ_AIRFIELD, on PATH, or where mise installed it. */
 export function findAirfield(cwd: string): string {
+  if (process.env["ORCAMQ_AIRFIELD"]) return process.env["ORCAMQ_AIRFIELD"];
   // mise's shim is on PATH for every version that is installed, but fails where none is chosen.
   if (spawnSync("git-airfield", ["--version"], { cwd }).status === 0) return "git-airfield";
   const { status, stdout } = spawnSync("mise", ["where", airfieldTool], { cwd, encoding: "utf8" });

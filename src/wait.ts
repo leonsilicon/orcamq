@@ -20,7 +20,7 @@ export async function waitForLanding(
 ): Promise<boolean> {
   // The worktree may be removed while this waits.
   const main = mainCheckout(cwd);
-  const { target } = readConfig(main);
+  const { target, commands } = readConfig(main);
   const end = Date.now() + timeoutMs;
   let isKnown = false;
   let wasStuck = false;
@@ -29,10 +29,10 @@ export async function waitForLanding(
     if (landing === undefined) {
       // Whoever cleans up removes a landed branch and then its record.
       if (isKnown && !git(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], main).ok) return true;
-      throw new Error(`${branch} isn't in the queue. Land it with: orcamq land`);
+      throw new Error(`${branch} isn't in the queue. Land it with: ${commands.land}`);
     }
     isKnown = true;
-    if (landing.state === "landed") return true;
+    if (landing.state === "landed" || landing.state === "checked") return true;
     const isStuck = landing.state === "stuck";
     if (isStuck && !wasStuck)
       say(`The queue couldn't land ${branch} by itself. Another session repairs it in its worktree: leave that alone. This waits until it is on ${target}.`);

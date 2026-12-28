@@ -25,7 +25,7 @@ orcamq init
 ```
 
 This writes `orcamq.json` and `.runway.toml`, which is git-airfield's. Commit both. They are read from the main checkout, never from a
-branch. Then tell your agents, in `AGENTS.md` or `CLAUDE.md`:
+branch. (If others push to the remote's main branch too, see [below](#when-others-push-to-the-main-branch).) Then tell your agents, in `AGENTS.md` or `CLAUDE.md`:
 
 ```md
 Never merge into the main branch or push it. Commit your work and run `orcamq land --request '<what the change is meant to do>'` in your
@@ -43,6 +43,18 @@ Leave the worktree alone until then.
 4. The main branch moves. orcamq runs your `landed` command and pushes, if you set them.
 5. When the queue gives up, a Claude session starts in the worktree, and `orcamq wait` goes on until its repair has landed.
 
+## When others push to the main branch
+
+`orcamq init --remote origin` sets a project up to land on `origin`'s branch instead of the main checkout's:
+
+- The queue runs in a clone of its own, `.git/orcamq/queue`, which has nothing checked out but `.runway.toml`. It never touches the main checkout,
+  which follows when you pull. Direct pushes, from people, bots or CI, still work: the queue lands on top of them.
+- `orcamq land` rebases the worktree onto the remote's branch, queues it, and returns once it is on the remote. On a conflict it stops and leaves the
+  branch as it was: the session that made the change resolves it and lands it again. There is no conflict agent, and no `--request`.
+- When the remote can't be reached, the queue pauses and the branch stays queued. The next landing resumes it. A pause by a person lasts.
+- A broken `.runway.toml` on the main branch stops every landing, also of its repair. Push the repair yourself, then delete `.git/orcamq/queue`: the
+  next landing makes it again.
+
 ## Commands
 
 | Command              | What it does                                                                   |
@@ -51,6 +63,7 @@ Leave the worktree alone until then.
 | `orcamq wait <branch>` | Waits until a queued branch has landed, however long that takes               |
 | `orcamq list`        | Shows the branches that are queued, landed or stuck                            |
 | `orcamq show`        | Shows the queue in its Orca tab, with keys to retry, cancel and pause           |
+| `orcamq status`, `pause <reason>`, `resume`, `cancel <branch>`, `retry <branch>` | Runs git-airfield on the queue |
 | `orcamq init`        | Writes the two configuration files where they are missing                      |
 
 ## `orcamq.json`
@@ -58,11 +71,13 @@ Leave the worktree alone until then.
 | Key           | Default  | What it is                                                                                                      |
 | ------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
 | `target`      | `main`   | The branch that everything lands on. `.runway.toml` has it too                                                  |
+| `remote`      | nothing  | The remote to land on, [when others push there too](#when-others-push-to-the-main-branch)                         |
 | `push`        | nothing  | The remote that gets the target after each landing, never forced                                                |
 | `regenerated` | `[]`     | Globs of files that a tool writes, such as lockfiles. In a conflict they keep the target's version               |
 | `check`       | nothing  | A command that can refuse a branch before it is queued. Runs in the worktree, with the landing as JSON on its input |
 | `landed`      | nothing  | A command for after each landing. Runs in the main checkout, with the landing as JSON on its input               |
 | `repairNote`  | land it  | What a repair session is told after what went wrong                                                             |
+| `commands`    | orcamq's | `land` and `wait`: what agents are told to run, when your project has commands of its own around these             |
 | `model`       | Claude's | The model of the conflict agent                                                                                 |
 
 A regenerated file that kept the target's version may be out of date. The landing's `regenerate` lists them, so that `landed` can write them again.
@@ -78,9 +93,9 @@ you no longer need them, the record last.
 
 ## Limits
 
-- It needs a local main branch that only the queue moves. Projects where others push to the remote's main branch aren't supported yet.
+- Without `remote`, only the queue may move the main checkout's branch.
 - The conflict agent and the repair sessions are Claude Code only.
-- It has been tried on macOS only.
+- It is used on macOS. On Linux only its tests run, without Orca.
 
 orcamq is not an official Orca project.
 
@@ -92,7 +107,7 @@ bun run typecheck
 bun run test
 ```
 
-One test lands two conflicting branches with git-airfield itself, and is skipped where that isn't installed.
+Two tests land branches with git-airfield itself, and are skipped where that isn't installed.
 
 To release, change the version in `package.json`, commit it, and push a tag of that version, such as `v0.1.1`. GitHub Actions publishes it to
 npm by trusted publishing.

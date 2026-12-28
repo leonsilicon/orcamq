@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { openTab, reportStatus } from "orcatab";
 import { landingsDirectory } from "./landings.ts";
+import { queueFolder } from "./remote.ts";
 import { findAirfield, mainCheckout } from "./repository.ts";
 import { describeQueue, queueStatusSchema } from "./status.ts";
 
@@ -27,11 +28,11 @@ function releaseRow(): void {
 
 /** Runs `git airfield top` in this terminal, and reports the queue to the tab's row in Orca's sidebar while it is open. */
 export async function runTop(cwd: string): Promise<number> {
-  const main = mainCheckout(cwd);
-  const airfield = findAirfield(main);
+  const folder = await queueFolder(cwd);
+  const airfield = findAirfield(mainCheckout(cwd));
   let code: number | undefined;
   const ended = new Promise<void>((done, fail) => {
-    spawn(airfield, ["top"], { cwd: main, stdio: "inherit" })
+    spawn(airfield, ["top"], { cwd: folder, stdio: "inherit" })
       .on("error", fail)
       .on("exit", (exitCode) => {
         code = exitCode ?? 1;
@@ -43,7 +44,7 @@ export async function runTop(cwd: string): Promise<number> {
   let reportedAt = 0;
   while (code === undefined) {
     // Without an answer the row keeps its age, which is then right.
-    const answer = await promisify(execFile)(airfield, ["status"], { cwd: main }).catch(() => undefined);
+    const answer = await promisify(execFile)(airfield, ["status"], { cwd: folder }).catch(() => undefined);
     if (answer !== undefined) {
       const { state, message } = describeQueue(queueStatusSchema.parse(JSON.parse(answer.stdout)));
       const row = `${state} ${message}`;
@@ -58,6 +59,12 @@ export async function runTop(cwd: string): Promise<number> {
     await Promise.race([ended, sleep(pollMs)]);
   }
   return code;
+}
+
+/** Runs git-airfield on the queue in this terminal, such as `pause`, and returns its exit code. */
+export async function runAirfield(cwd: string, args: string[]): Promise<number> {
+  const folder = await queueFolder(cwd);
+  return spawnSync(findAirfield(mainCheckout(cwd)), args, { cwd: folder, stdio: "inherit" }).status ?? 1;
 }
 
 const quote = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
@@ -84,7 +91,8 @@ export function openQueueTab(cwd: string): string {
   // A worktree's copy goes away with it, and the tab stays open for days.
   const installed = join(main, "node_modules/orcamq/dist/cli.js");
   const cli = existsSync(installed) ? installed : fileURLToPath(new URL("cli.js", import.meta.url));
-  const command = `${quote(process.execPath)} ${quote(cli)} top`;
+  const own = process.env["ORCAMQ_AIRFIELD"];
+  const command = `${own ? `ORCAMQ_AIRFIELD=${quote(own)} ` : ""}${quote(process.execPath)} ${quote(cli)} top`;
   const handle = openTab({ title: "Merge queue", command, cwd: main, exitFile });
   writeFileSync(handleFile, handle);
   return handle;

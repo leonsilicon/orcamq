@@ -213,23 +213,31 @@ const airfield = (() => {
   }
 })();
 
-test.skipIf(airfield === undefined)(
+/** A folder of programs that a landing finds before the real ones, and a way to run orcamq with them. */
+function programs(directory: string, scripts: Record<string, string>) {
+  const bin = join(directory, "bin");
+  for (const [name, script] of Object.entries({ orcamq: `exec node '${cli}' "$@"`, ...scripts })) {
+    write(bin, name, `#!/bin/sh\n${script}\n`);
+    chmodSync(join(bin, name), 0o755);
+  }
+  const env = { ...process.env, PATH: `${bin}:${process.env["PATH"]}` };
+  return (cwd: string, ...args: string[]) => {
+    const { status, stdout, stderr } = spawnSync("orcamq", args, { cwd, encoding: "utf8", env });
+    return { status, output: `${stdout}${stderr}` };
+  };
+}
+
+/** CI installs git-airfield, so there these tests may not be skipped. */
+const withAirfield = test.skipIf(airfield === undefined && !process.env["CI"]);
+
+withAirfield(
   "with git-airfield itself, two branches land and an agent resolves their conflict",
   async () => {
     const { directory, main, feature } = repository();
-    const bin = join(directory, "bin");
-    const program = (name: string, script: string) => {
-      write(bin, name, `#!/bin/sh\n${script}\n`);
-      chmodSync(join(bin, name), 0o755);
-    };
-    program("orcamq", `exec node '${cli}' "$@"`);
-    program("claude", `cat > /dev/null; printf 'both\\n' > a.txt`);
-    program("orca", `echo "$@" >> '${directory}/orca-calls'; exit 1`);
-    const env = { ...process.env, PATH: `${bin}:${process.env["PATH"]}` };
-    const orcamq = (cwd: string, ...args: string[]) => {
-      const { status, stdout, stderr } = spawnSync("orcamq", args, { cwd, encoding: "utf8", env });
-      return { status, output: `${stdout}${stderr}` };
-    };
+    const orcamq = programs(directory, {
+      claude: `cat > /dev/null; printf 'both\\n' > a.txt`,
+      orca: `echo "$@" >> '${directory}/orca-calls'; exit 1`,
+    });
     expect(orcamq(main, "init").output).toContain("Wrote .runway.toml");
     commit(main, {}, "Add the queue");
     const other = join(directory, "other");
@@ -246,6 +254,50 @@ test.skipIf(airfield === undefined)(
     expect(subjects(main, "main~2..main")).toBe("Change a\nChange a too");
     expect(gitOrThrow(["status", "--porcelain"], main)).toBe("");
     expect(existsSync(join(directory, "orca-calls"))).toBe(false);
+  },
+  100_000,
+);
+
+withAirfield(
+  "with git-airfield itself, branches land on a remote that others push to",
+  () => {
+    const { directory, main, feature } = repository();
+    const orcamq = programs(directory, {});
+    const remote = join(directory, "remote.git");
+    gitOrThrow(["init", "--quiet", "--bare", "-b", "main", remote], main);
+    gitOrThrow(["remote", "add", "origin", remote], main);
+    gitOrThrow(["rm", "--quiet", "orcamq.json"], main);
+    expect(orcamq(main, "init", "--remote", "origin").output).toContain("Wrote orcamq.json and .runway.toml");
+    commit(main, {}, "Add the queue");
+    gitOrThrow(["push", "--quiet", "origin", "main"], main);
+    const before = gitOrThrow(["rev-parse", "main"], main);
+
+    // Somebody else pushes, and the main checkout has edits and doesn't follow.
+    const other = join(directory, "other");
+    gitOrThrow(["clone", "--quiet", remote, other], main);
+    for (const [key, value] of [["user.name", "Other"], ["user.email", "other@example.com"]] as const) gitOrThrow(["config", key, value], other);
+    commit(other, { "b.txt": "theirs\n" }, "Change b");
+    gitOrThrow(["push", "--quiet", "origin", "main"], other);
+    write(main, "a.txt", "editing\n");
+
+    commit(feature, { "a.txt": "mine\n" }, "Change a");
+    const landed = orcamq(feature, "land", "--no-tab");
+    expect(landed).toEqual({ status: 0, output: "Queued feature\nfeature has landed.\n" });
+    expect(subjects(remote, "main~2..main")).toBe("Change a\nChange b");
+    expect(gitOrThrow(["rev-parse", "HEAD"], feature)).toBe(gitOrThrow(["rev-parse", "main"], remote));
+    expect([gitOrThrow(["rev-parse", "main"], main), read(main, "a.txt")]).toEqual([before, "editing\n"]);
+
+    // A conflict is for the session that made the change, and leaves its branch as it was.
+    gitOrThrow(["pull", "--quiet"], other);
+    commit(other, { "a.txt": "theirs\n" }, "Change a too");
+    gitOrThrow(["push", "--quiet", "origin", "main"], other);
+    commit(feature, { "a.txt": "mine again\n" }, "Change a again");
+    const head = gitOrThrow(["rev-parse", "HEAD"], feature);
+    const refused = orcamq(feature, "land", "--no-tab");
+    expect(refused.status).toBe(1);
+    expect(refused.output).toContain('Run "git rebase origin/main"');
+    expect(gitOrThrow(["rev-parse", "HEAD"], feature)).toBe(head);
+    expect(JSON.parse(orcamq(main, "status").output)).toMatchObject({ queue: [], paused: null });
   },
   100_000,
 );
