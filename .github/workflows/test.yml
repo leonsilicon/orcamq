@@ -21,4 +21,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+      - name: Install git-airfield, which two tests land branches with
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          target="$(uname -m | sed 's/arm64/aarch64/')-$([ "$(uname)" = Darwin ] && echo apple-darwin || echo unknown-linux-musl)"
+          mkdir -p "$RUNNER_TEMP/airfield"
+          gh release download v0.3.0 --repo rokartur/git-airfield --pattern "*$target*" --output "$RUNNER_TEMP/airfield.tar.gz"
+          tar -xzf "$RUNNER_TEMP/airfield.tar.gz" -C "$RUNNER_TEMP/airfield"
+          dirname "$(find "$RUNNER_TEMP/airfield" -type f -name git-airfield)" >> "$GITHUB_PATH"
       - run: bun run test

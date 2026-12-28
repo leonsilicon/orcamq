@@ -2,12 +2,14 @@
 import { createRequire } from "node:module";
 import { json } from "node:stream/consumers";
 import { parseArgs } from "node:util";
+import { readConfig } from "./config.ts";
 import { waitForCheckout } from "./gate.ts";
 import { fixOrReport, reportFailed, reportLanded } from "./hooks.ts";
 import { init } from "./init.ts";
 import { land } from "./land.ts";
 import { describeLandings } from "./landings.ts";
-import { openQueueTab, runTop, showQueueTab } from "./tab.ts";
+import { landOnRemote } from "./remote.ts";
+import { openQueueTab, runAirfield, runTop, showQueueTab } from "./tab.ts";
 import { waitForLanding } from "./wait.ts";
 
 const usage = `Lands the branches of coding agents on one local branch, one at a time.
@@ -17,12 +19,15 @@ const usage = `Lands the branches of coding agents on one local branch, one at a
   orcamq wait <branch>   Waits until a queued branch has landed, however long that takes
   orcamq list            Shows the branches that are queued, landed or stuck
   orcamq show            Shows the queue in its Orca tab
-  orcamq init            Writes orcamq.json and .runway.toml in the main checkout
+  orcamq init [--remote <name>]
+      Writes orcamq.json and .runway.toml in the main checkout. With --remote, branches land on that remote's branch
+  orcamq status | pause <reason> | resume | cancel <branch> | retry <branch>
+      Runs git-airfield on the queue
 
 Run by the queue and its tab: top, gate, fix, landed, failed.
 
 Options:
-  -r, --request <text>   What the change is meant to do, for an agent that has to resolve its conflicts
+  -r, --request <text>   What the change is meant to do, for an agent that has to resolve its conflicts. Not needed with a remote
   -t, --test <command>   A command that tests the change. Can be repeated
   --no-tab               Don't open the queue's Orca tab
   -h, --help             Show this
@@ -31,6 +36,15 @@ Options:
 const ninetySeconds = 90_000;
 class UsageError extends Error {}
 
+function openTabUnless(isUnwanted: boolean | undefined, cwd: string): void {
+  if (isUnwanted) return;
+  try {
+    openQueueTab(cwd);
+  } catch (error) {
+    console.error(`The queue's tab didn't open: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -38,6 +52,7 @@ async function main(): Promise<number> {
       request: { type: "string", short: "r" },
       test: { type: "string", short: "t", multiple: true },
       "no-tab": { type: "boolean" },
+      remote: { type: "string" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -51,23 +66,22 @@ async function main(): Promise<number> {
     console.log(usage);
     return values.help ? 0 : 2;
   }
-  if (rest.length > 0 || (branch !== undefined && command !== "wait")) throw new UsageError(`${command} takes no more arguments.`);
+  if (rest.length > 0 || (branch !== undefined && !["wait", "pause", "cancel", "retry"].includes(command))) throw new UsageError(`${command} takes no more arguments.`);
   const cwd = process.cwd();
   switch (command) {
     case "land": {
+      if (readConfig(cwd).remote !== undefined) {
+        openTabUnless(values["no-tab"], cwd);
+        console.log(`${await landOnRemote(cwd)} has landed.`);
+        return 0;
+      }
       if (!values.request?.trim()) throw new UsageError("Say what the change is meant to do: orcamq land --request '<text>'");
       const { branch: queued } = land({ cwd, request: values.request, tests: values.test ?? [] });
-      if (!values["no-tab"]) {
-        try {
-          openQueueTab(cwd);
-        } catch (error) {
-          console.error(`The queue's tab didn't open: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      }
+      openTabUnless(values["no-tab"], cwd);
       if (await waitForLanding(cwd, queued, { timeoutMs: ninetySeconds })) console.log(`${queued} has landed.`);
       else
         console.log(
-          `${queued} is queued but hasn't landed yet, so the task isn't finished. Don't land it again.\nRun this in the background, and finish the task once it ends:\n  orcamq wait ${queued}`,
+          `${queued} is queued but hasn't landed yet, so the task isn't finished. Don't land it again.\nRun this in the background, and finish the task once it ends:\n  ${readConfig(cwd).commands.wait} ${queued}`,
         );
       return 0;
     }
@@ -83,10 +97,18 @@ async function main(): Promise<number> {
       showQueueTab(cwd);
       return 0;
     case "init": {
-      const written = init(cwd);
+      const written = init(cwd, values.remote);
       console.log(written.length > 0 ? `Wrote ${written.join(" and ")}. Commit them.` : "Both files are there already.");
       return 0;
     }
+    case "status":
+    case "resume":
+      return await runAirfield(cwd, [command]);
+    case "pause":
+    case "cancel":
+    case "retry":
+      if (branch === undefined) throw new UsageError(`Say ${command === "pause" ? "why" : "which branch"}: orcamq ${command} …`);
+      return await runAirfield(cwd, [command, branch]);
     case "top":
       return await runTop(cwd);
     case "gate":

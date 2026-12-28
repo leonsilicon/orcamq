@@ -26,7 +26,8 @@ export interface LandOptions {
 
 /** Queues the branch checked out in `cwd`, and returns its record. */
 export function land({ cwd, request, tests = [] }: LandOptions, queue: (cwd: string) => unknown = submit): Landing {
-  const { target, check } = readConfig(cwd);
+  const { target, check, remote } = readConfig(cwd);
+  if (remote !== undefined) throw new Error(`This project's queue lands on ${remote}: use landOnRemote.`);
   const branch = currentBranch(cwd);
   if (branch === "" || branch === target)
     throw new Error(`Run this in the worktree of a branch, not on ${branch || "a detached HEAD"}.`);

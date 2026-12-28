@@ -84,9 +84,9 @@ export async function reportLanded(input: unknown, cwd: string, warn: typeof not
 
 /** Starts a session for a branch that the queue can't land by itself. */
 export function reportStuck(branch: string, reason: string, cwd: string, start: typeof startSession = startSession): void {
-  const { target, repairNote } = readConfig(cwd);
+  const { target, commands, repairNote = `Repair this in this worktree, commit it, and land it with \`${commands.land}\`.` } = readConfig(cwd);
   const landing = readLanding(cwd, branch);
-  if (!landing) throw new Error(`${branch} is stuck, and wasn't queued with orcamq land: ${reason}`);
+  if (!landing) throw new Error(`${branch} is stuck, and wasn't queued with ${commands.land}: ${reason}`);
   writeLanding(cwd, { ...landing, state: "stuck" });
   start(
     landing.worktree,
