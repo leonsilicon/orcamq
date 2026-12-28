@@ -19,5 +19,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: The tag is the version in package.json
         run: test "$GITHUB_REF_NAME" = "v$(node --print 'require("./package.json").version')"
+      - uses: ./.github/actions/git-airfield
       # `prepublishOnly` type checks, builds and tests first.
       - run: npm publish
