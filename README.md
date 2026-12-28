@@ -73,6 +73,7 @@ Leave the worktree alone until then.
 | `target`      | `main`   | The branch that everything lands on. `.runway.toml` has it too                                                  |
 | `remote`      | nothing  | The remote to land on, [when others push there too](#when-others-push-to-the-main-branch)                         |
 | `push`        | nothing  | The remote that gets the target after each landing, never forced                                                |
+| `records`     | orcamq   | The folder in `.git` for the queue's records, for a project that had some before                                  |
 | `regenerated` | `[]`     | Globs of files that a tool writes, such as lockfiles. In a conflict they keep the target's version               |
 | `check`       | nothing  | A command that can refuse a branch before it is queued. Runs in the worktree, with the landing as JSON on its input |
 | `landed`      | nothing  | A command for after each landing. Runs in the main checkout, with the landing as JSON on its input               |

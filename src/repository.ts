@@ -49,16 +49,24 @@ export const currentBranch = (cwd: string): string => gitOrThrow(["branch", "--s
 export const isCheckedOut = (branch: string, cwd: string): boolean =>
   gitOrThrow(["worktree", "list", "--porcelain"], cwd).split("\n").includes(`branch refs/heads/${branch}`);
 
-const airfieldTool = "github:rokartur/git-airfield";
+/** The version that orcamq is tested with. */
+const airfieldTool = "github:rokartur/git-airfield@0.3.0";
 
-/** The path of git-airfield: ORCAMQ_AIRFIELD, on PATH, or where mise installed it. */
+/** The path of git-airfield: ORCAMQ_AIRFIELD, on PATH, or where mise keeps it. mise installs it when it is missing. */
 export function findAirfield(cwd: string): string {
   if (process.env["ORCAMQ_AIRFIELD"]) return process.env["ORCAMQ_AIRFIELD"];
   // mise's shim is on PATH for every version that is installed, but fails where none is chosen.
   if (spawnSync("git-airfield", ["--version"], { cwd }).status === 0) return "git-airfield";
-  const { status, stdout } = spawnSync("mise", ["where", airfieldTool], { cwd, encoding: "utf8" });
-  const file = join((stdout ?? "").trim(), "git-airfield");
-  if (status === 0 && existsSync(file)) return file;
+  const locate = () => {
+    const { status, stdout } = spawnSync("mise", ["where", airfieldTool], { cwd, encoding: "utf8" });
+    const file = join((stdout ?? "").trim(), "git-airfield");
+    return status === 0 && existsSync(file) ? file : undefined;
+  };
+  const found = locate();
+  if (found !== undefined) return found;
+  spawnSync("mise", ["install", airfieldTool], { cwd, stdio: ["ignore", "ignore", "inherit"], timeout: 5 * 60_000 });
+  const installed = locate();
+  if (installed !== undefined) return installed;
   throw new Error(`git-airfield isn't installed. Install it with: mise use --global ${airfieldTool}`);
 }
 

@@ -18,6 +18,8 @@ const configSchema = z.strictObject({
   remote: z.string().optional(),
   /** The remote that gets the target branch after each landing on the main checkout. Without it, nothing is pushed. */
   push: z.string().optional(),
+  /** The folder in the shared Git directory for the queue's records, for a project that had some before orcamq. */
+  records: z.string().default("orcamq"),
   /** Globs of files that a tool writes. In a conflict they keep the target's version, for the tool to write again. */
   regenerated: z.array(z.string()).default([]),
   /** Runs in the main checkout after each landing, with the landing as JSON on its input. */

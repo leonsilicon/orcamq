@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { readConfig } from "./config.ts";
 import { sharedGitDirectory } from "./repository.ts";
 
 const landingSchema = z.object({
@@ -25,7 +26,7 @@ const landingSchema = z.object({
 /** A branch on its way to the target. Its record stays until `removeLanding`. */
 export type Landing = z.infer<typeof landingSchema>;
 
-export const landingsDirectory = (cwd: string): string => join(sharedGitDirectory(cwd), "orcamq");
+export const landingsDirectory = (cwd: string): string => join(sharedGitDirectory(cwd), readConfig(cwd).records);
 /** The record's file, whose time says when it changed last. */
 export const landingFile = (cwd: string, branch: string): string => join(landingsDirectory(cwd), `${encodeURIComponent(branch)}.json`);
 const read = (file: string): Landing => landingSchema.parse(JSON.parse(readFileSync(file, "utf8")));
@@ -55,6 +56,8 @@ export function listLandings(cwd: string): Landing[] {
 }
 
 export function describeLandings(cwd: string): string {
-  const lines = listLandings(cwd).map(({ state, branch, request }) => `${state.padEnd(7)}  ${branch}\n         ${request.replaceAll("\n", "\n         ")}`);
+  const lines = listLandings(cwd).map(({ state, branch, request, tests }) =>
+    [`${state.padEnd(7)}  ${branch}`, ...request.split("\n"), ...tests].join("\n         "),
+  );
   return lines.join("\n") || "The queue has no record of any branch.";
 }
