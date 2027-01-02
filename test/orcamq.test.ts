@@ -408,3 +408,11 @@ test("globs find regenerated files in folders of any depth, also hidden ones", (
     expect([file, isRegenerated(file, { regenerated })]).toEqual([file, true]);
   for (const file of ["a/types.ts", "package.json", "a/generator.ts", "a/b-c.ts"]) expect([file, isRegenerated(file, { regenerated })]).toEqual([file, false]);
 });
+
+test("a missing agent is an error that the queue can handle", () => {
+  const script = `import { runAgent } from ${JSON.stringify(join(import.meta.dir, "../src/agent.ts"))};
+    await runAgent({ cwd: ".", prompt: "", allowedTools: [], timeoutMs: 1000 }).catch((error) => console.log("caught", error.code));`;
+  const { stdout, status } = spawnSync(process.execPath, ["-e", script], { cwd: root, env: { PATH: "/nowhere" }, encoding: "utf8", timeout: 20_000 });
+  expect(stdout.trim()).toBe("caught ENOENT");
+  expect(status).toBe(0);
+});

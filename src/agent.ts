@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { relative } from "node:path";
 import { z } from "zod";
@@ -75,9 +76,10 @@ export async function runAgent({ cwd, prompt, allowedTools, timeoutMs, model }: 
     ],
     { cwd, env, stdio: ["pipe", "pipe", "inherit"], timeout: timeoutMs },
   );
-  const ended = new Promise<number | null>((done, fail) => agent.on("error", fail).on("close", done));
-  // Without `claude` both fail, and `ended` says why.
   agent.stdin.on("error", () => {});
+  // Fails here without `claude`, whose output would otherwise never end.
+  await once(agent, "spawn");
+  const ended = new Promise<number | null>((done, fail) => agent.on("error", fail).on("close", done));
   agent.stdin.end(prompt);
   for await (const line of createInterface({ input: agent.stdout })) {
     const shown = describeAgentLine(line, cwd);
